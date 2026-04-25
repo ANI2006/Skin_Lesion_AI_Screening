@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DermaScreen — Skin Lesion Classifier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:          #0b0f14;
+    --bg-card:     #111820;
+    --bg-elevated: #18222e;
+    --border:      rgba(120,180,255,0.10);
+    --border-mid:  rgba(120,180,255,0.20);
+    --accent:      #4aa8ff;
+    --accent-glow: rgba(74,168,255,0.15);
+    --accent-dim:  rgba(74,168,255,0.35);
+    --text-1:      #e8f0fa;
+    --text-2:      #8da8c8;
+    --text-3:      #4d6885;
+    --high:        #ff6b6b;
+    --high-bg:     rgba(255,107,107,0.10);
+    --med:         #f0a930;
+    --med-bg:      rgba(240,169,48,0.10);
+    --low:         #4cd9a0;
+    --low-bg:      rgba(76,217,160,0.10);
+    --font-display: 'DM Serif Display', Georgia, serif;
+    --font-body:    'Outfit', sans-serif;
+    --font-mono:    'DM Mono', monospace;
+    --radius:       12px;
+    --radius-lg:    18px;
+    --radius-xl:    24px;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg);
+    color: var(--text-1);
+    min-height: 100vh;
+    font-size: 16px;
+    line-height: 1.65;
+    overflow-x: hidden;
+  }
+
+  /* ─── GRID NOISE TEXTURE ─── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(74,168,255,0.08) 0%, transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 60px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 60px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .page-wrap { position: relative; z-index: 1; }
+
+  /* ─── NAV ─── */
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem 2.5rem;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    background: rgba(11,15,20,0.7);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .nav-logo {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    color: var(--text-1);
+    text-decoration: none;
+    letter-spacing: -0.02em;
+  }
+
+  .nav-logo span { color: var(--accent); }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    list-style: none;
+  }
+
+  .nav-links a {
+    color: var(--text-2);
+    text-decoration: none;
+    font-size: 0.875rem;
+    font-weight: 400;
+    transition: color 0.2s;
+    letter-spacing: 0.02em;
+  }
+
+  .nav-links a:hover { color: var(--text-1); }
+
+  .nav-badge {
+    font-size: 0.7rem;
+    font-family: var(--font-mono);
+    padding: 0.2rem 0.6rem;
+    border-radius: 99px;
+    border: 1px solid var(--border-mid);
+    color: var(--text-3);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  /* ─── HERO ─── */
+  .hero {
+    text-align: center;
+    padding: 5rem 2rem 3.5rem;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  .hero-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1.25rem;
+    opacity: 0.8;
+  }
+
+  .hero h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2.4rem, 5vw, 3.8rem);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    color: var(--text-1);
+    margin-bottom: 1.25rem;
+  }
+
+  .hero h1 em {
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .hero p {
+    color: var(--text-2);
+    font-size: 1.05rem;
+    font-weight: 300;
+    max-width: 520px;
+    margin: 0 auto 2rem;
+    line-height: 1.75;
+  }
+
+  .hero-disclaimer {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.78rem;
+    font-family: var(--font-mono);
+    color: var(--text-3);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    padding: 0.4rem 1rem;
+    letter-spacing: 0.03em;
+  }
+
+  .hero-disclaimer::before {
+    content: '';
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--med);
+    flex-shrink: 0;
+  }
+
+  /* ─── MODEL STATUS BANNER ─── */
+  .status-banner {
+    max-width: 900px;
+    margin: 0 auto 2rem;
+    padding: 0 2rem;
+  }
+
+  .status-banner-inner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    border-radius: var(--radius);
+    font-size: 0.83rem;
+    font-family: var(--font-mono);
+  }
+
+  .status-banner-inner.loaded {
+    background: var(--low-bg);
+    border: 1px solid rgba(76,217,160,0.2);
+    color: var(--low);
+  }
+
+  .status-banner-inner.not-loaded {
+    background: var(--high-bg);
+    border: 1px solid rgba(255,107,107,0.2);
+    color: var(--high);
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    animation: pulse 2s infinite;
+  }
+
+  .loaded .status-dot { background: var(--low); }
+  .not-loaded .status-dot { background: var(--high); animation: none; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* ─── MAIN LAYOUT ─── */
+  .main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 2rem 5rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.75rem;
+    align-items: start;
+  }
+
+  @media (max-width: 760px) {
+    .main { grid-template-columns: 1fr; }
+    nav { padding: 1rem 1.25rem; }
+    .nav-links { display: none; }
+    .hero { padding: 3rem 1.5rem 2.5rem; }
+  }
+
+  /* ─── CARD BASE ─── */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .card:hover { border-color: var(--border-mid); }
+
+  .card-header {
+    padding: 1.25rem 1.5rem 1rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card-title {
+    font-size: 0.8rem;
+    font-family: var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
+
+  .card-body { padding: 1.5rem; }
+
+  /* ─── UPLOAD ZONE ─── */
+  .upload-zone {
+    border: 1.5px dashed var(--border-mid);
+    border-radius: var(--radius);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s;
+    position: relative;
+    background: rgba(74,168,255,0.02);
+  }
+
+  .upload-zone:hover,
+  .upload-zone.drag-over {
+    border-color: var(--accent-dim);
+    background: var(--accent-glow);
+  }
+
+  .upload-zone.has-image {
+    border-color: var(--accent-dim);
+    padding: 0;
+    aspect-ratio: 4/3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .upload-icon {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 1rem;
+    border-radius: 50%;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-mid);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .upload-icon svg { color: var(--accent); }
+
+  .upload-label {
+    font-size: 0.92rem;
+    color: var(--text-2);
+    margin-bottom: 0.4rem;
+  }
+
+  .upload-sub {
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    color: var(--text-3);
+  }
+
+  #file-input { display: none; }
+
+  #preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+    border-radius: calc(var(--radius) - 2px);
+  }
+
+  /* ─── ANALYZE BUTTON ─── */
+  .btn-analyze {
+    width: 100%;
+    margin-top: 1.25rem;
+    padding: 0.85rem 1.5rem;
+    background: var(--accent);
+    color: #0a1520;
+    border: none;
+    border-radius: var(--radius);
+    font-family: var(--font-body);
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+
+  .btn-analyze:hover { background: #6bbbff; transform: translateY(-1px); }
+  .btn-analyze:active { transform: translateY(0); }
+  .btn-analyze:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .btn-clear {
+    width: 100%;
+    margin-top: 0.75rem;
+    padding: 0.65rem 1.5rem;
+    background: transparent;
+    color: var(--text-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: none;
+  }
+
+  .btn-clear:hover { color: var(--text-2); border-color: var(--border-mid); }
+
+  /* ─── SPINNER ─── */
+  .spinner {
+    width: 18px;
+    height: 18px;
+    border: 2px solid rgba(10,21,32,0.3);
+    border-top-color: #0a1520;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ─── RESULTS PANEL ─── */
+  #results-panel { display: none; }
+
+  .top-prediction {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+    padding-bottom: 1.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .top-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+  }
+
+  .top-meta { flex: 1; }
+
+  .top-name {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin-bottom: 0.3rem;
+  }
+
+  .top-desc {
+    font-size: 0.82rem;
+    color: var(--text-2);
+    line-height: 1.55;
+    font-weight: 300;
+  }
+
+  .risk-badge {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 0.25rem 0.65rem;
+    border-radius: 99px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .risk-badge.HIGH   { background: var(--high-bg); color: var(--high); border: 1px solid rgba(255,107,107,0.25); }
+  .risk-badge.MEDIUM { background: var(--med-bg);  color: var(--med);  border: 1px solid rgba(240,169,48,0.25); }
+  .risk-badge.LOW    { background: var(--low-bg);  color: var(--low);  border: 1px solid rgba(76,217,160,0.25); }
+
+  /* ─── CONFIDENCE BARS ─── */
+  .section-label {
+    font-size: 0.72rem;
+    font-family: var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    margin-bottom: 1rem;
+  }
+
+  .prob-row {
+    display: grid;
+    grid-template-columns: 110px 1fr 52px;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .prob-code {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .prob-bar-track {
+    height: 5px;
+    background: var(--bg-elevated);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  .prob-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .prob-bar-fill.HIGH   { background: var(--high); }
+  .prob-bar-fill.MEDIUM { background: var(--med); }
+
+  .prob-pct {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--text-2);
+    text-align: right;
+  }
+
+  /* ─── ALERT BANNER ─── */
+  .alert {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    font-size: 0.85rem;
+    line-height: 1.55;
+  }
+
+  .alert.HIGH   { background: var(--high-bg); border: 1px solid rgba(255,107,107,0.2); color: var(--high); }
+  .alert.MEDIUM { background: var(--med-bg);  border: 1px solid rgba(240,169,48,0.2);  color: var(--med); }
+  .alert.LOW    { background: var(--low-bg);  border: 1px solid rgba(76,217,160,0.2);  color: var(--low); }
+
+  .alert-icon { font-size: 1rem; flex-shrink: 0; margin-top: 1px; }
+  .alert-text { color: inherit; }
+  .alert-text strong { display: block; margin-bottom: 0.2rem; }
+
+  /* ─── PLACEHOLDER ─── */
+  .placeholder {
+    text-align: center;
+    padding: 3rem 1.5rem;
+    color: var(--text-3);
+  }
+
+  .placeholder-graphic {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 1.25rem;
+    border-radius: 50%;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .placeholder p { font-size: 0.85rem; line-height: 1.6; }
+
+  /* ─── ABOUT / INFO CARDS ─── */
+  .info-section {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 2rem 5rem;
+  }
+
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.25rem;
+    margin-top: 1.5rem;
+  }
+
+  .info-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    transition: border-color 0.3s;
+  }
+
+  .info-card:hover { border-color: var(--border-mid); }
+
+  .info-card-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--accent-glow);
+    border: 1px solid var(--accent-dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1rem;
+  }
+
+  .info-card h3 {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--text-1);
+    margin-bottom: 0.5rem;
+  }
+
+  .info-card p {
+    font-size: 0.83rem;
+    color: var(--text-2);
+    line-height: 1.65;
+    font-weight: 300;
+  }
+
+  /* ─── CLASS TABLE ─── */
+  .class-table-wrap {
+    overflow-x: auto;
+    margin-top: 1.5rem;
+  }
+
+  .class-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.83rem;
+  }
+
+  .class-table th {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .class-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-2);
+    vertical-align: top;
+  }
+
+  .class-table tr:last-child td { border-bottom: none; }
+  .class-table tr:hover td { background: rgba(74,168,255,0.03); }
+
+  .class-table td:first-child {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--accent);
+  }
+
+  .class-table td:nth-child(2) {
+    color: var(--text-1);
+    font-weight: 400;
+  }
+
+  /* ─── SECTION TITLE ─── */
+  .section-title {
+    font-family: var(--font-display);
+    font-size: 1.8rem;
+    letter-spacing: -0.025em;
+    color: var(--text-1);
+    margin-bottom: 0.5rem;
+  }
+
+  .section-subtitle {
+    font-size: 0.9rem;
+    color: var(--text-2);
+    font-weight: 300;
+  }
+
+  /* ─── FOOTER ─── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2rem;
+    text-align: center;
+    font-size: 0.78rem;
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    letter-spacing: 0.03em;
+  }
+
+  footer a { color: var(--text-3); text-decoration: none; }
+  footer a:hover { color: var(--text-2); }
+
+  /* ─── ANIMATION ENTRIES ─── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .fade-up { animation: fadeUp 0.5s ease both; }
+  .fade-up-1 { animation-delay: 0.05s; }
+  .fade-up-2 { animation-delay: 0.12s; }
+  .fade-up-3 { animation-delay: 0.20s; }
+</style>
+</head>
+<body>
+<div class="page-wrap">
+
+<!-- ─── NAV ─── -->
+<nav>
+  <a class="nav-logo" href="#"><span>Derma</span>Screen</a>
+  <ul class="nav-links">
+    <li><a href="#classifier">Classifier</a></li>
+    <li><a href="#about">About</a></li>
+    <li><a href="#classes">Classes</a></li>
+    <span class="nav-badge">Academic v1.0</span>
+  </ul>
+</nav>
+
+<!-- ─── HERO ─── -->
+<section class="hero fade-up">
+  <p class="hero-eyebrow">Final Year Academic Project · HAM10000 Dataset</p>
+  <h1>Skin Lesion<br><em>AI Screening</em></h1>
+  <p>A deep learning classifier trained on 10,015 dermoscopic images across 7 diagnostic categories. Upload a photo to receive an AI-generated risk assessment.</p>
+  <span class="hero-disclaimer">Screening aid only — not a substitute for medical diagnosis</span>
+</section>
+
+<!-- ─── MODEL STATUS ─── -->
+<div class="status-banner fade-up fade-up-1">
+  {% if model_ready %}
+  <div class="status-banner-inner loaded">
+    <div class="status-dot"></div>
+    Model loaded — ready to classify · 7 classes · TFLite runtime
+  </div>
+  {% else %}
+  <div class="status-banner-inner not-loaded">
+    <div class="status-dot"></div>
+    Model not found — place skin_classifier.tflite and labels.txt in the model/ folder, then restart the server
+  </div>
+  {% endif %}
+</div>
+
+<!-- ─── CLASSIFIER ─── -->
+<section id="classifier" class="main fade-up fade-up-2">
+
+  <!-- LEFT: UPLOAD -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Image Input</span>
+      <span class="risk-badge LOW" id="file-status">No file</span>
+    </div>
+    <div class="card-body">
+      <div class="upload-zone" id="upload-zone">
+        <div class="upload-icon">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+        </div>
+        <p class="upload-label">Drop image here or click to browse</p>
+        <p class="upload-sub">JPG · PNG · WEBP · Max 16 MB</p>
+        <img id="preview-img" alt="Preview">
+      </div>
+      <input type="file" id="file-input" accept="image/*">
+
+      <button class="btn-analyze" id="btn-analyze" disabled>
+        <span id="btn-text">Analyse Image</span>
+        <div class="spinner" id="spinner"></div>
+      </button>
+      <button class="btn-clear" id="btn-clear">Clear &amp; Reset</button>
+
+      <!-- ABCDE guide -->
+      <div style="margin-top:1.5rem; padding:1rem; background:var(--bg-elevated); border-radius:var(--radius); border:1px solid var(--border);">
+        <p class="section-label" style="margin-bottom:0.75rem;">ABCDE Rule — What to watch</p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem 0.75rem; font-size:0.78rem; color:var(--text-2);">
+          <div><span style="color:var(--accent); font-family:var(--font-mono);">A</span> — Asymmetry</div>
+          <div><span style="color:var(--accent); font-family:var(--font-mono);">B</span> — Border irregularity</div>
+          <div><span style="color:var(--accent); font-family:var(--font-mono);">C</span> — Colour variation</div>
+          <div><span style="color:var(--accent); font-family:var(--font-mono);">D</span> — Diameter &gt; 6mm</div>
+          <div style="grid-column:1/-1;"><span style="color:var(--accent); font-family:var(--font-mono);">E</span> — Evolution / change over time</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: RESULTS -->
+  <div class="card" id="results-card">
+    <div class="card-header">
+      <span class="card-title">Classification Results</span>
+      <span class="risk-badge LOW" id="top-risk-badge" style="display:none;"></span>
+    </div>
+    <div class="card-body">
+
+      <!-- PLACEHOLDER -->
+      <div class="placeholder" id="results-placeholder">
+        <div class="placeholder-graphic">
+          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="color:var(--text-3);">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35M11 8v3m0 3h.01"/>
+          </svg>
+        </div>
+        <p>Upload an image and click <strong style="color:var(--text-2);font-weight:500;">Analyse</strong> to see the classification results and risk assessment here.</p>
+      </div>
+
+      <!-- RESULTS -->
+      <div id="results-panel">
+        <!-- Top prediction -->
+        <div class="top-prediction" id="top-prediction-block">
+          <div class="top-icon" id="top-icon"></div>
+          <div class="top-meta">
+            <div class="top-name" id="top-name"></div>
+            <div class="top-desc" id="top-desc"></div>
+          </div>
+        </div>
+
+        <!-- Confidence bars -->
+        <p class="section-label">All classes — confidence</p>
+        <div id="prob-bars"></div>
+
+        <!-- Alert -->
+        <div class="alert" id="alert-box">
+          <span class="alert-icon" id="alert-icon"></span>
+          <div class="alert-text" id="alert-text"></div>
+        </div>
+
+        <!-- Disclaimer -->
+        <p style="margin-top:1.25rem; font-size:0.75rem; font-family:var(--font-mono); color:var(--text-3); line-height:1.55;">
+          ⚠ This output is generated by a neural network trained on HAM10000 and should be used as a screening aid only. Always consult a qualified dermatologist for diagnosis and treatment.
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+</section>
+
+<!-- ─── ABOUT ─── -->
+<section id="about" class="info-section">
+  <p class="section-title">About this Project</p>
+  <p class="section-subtitle">A one-year academic capstone combining deep learning, mobile deployment, and clinical methodology.</p>
+  <div class="info-grid" style="margin-top:1.75rem;">
+    <div class="info-card fade-up fade-up-1">
+      <div class="info-card-icon">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color:var(--accent);">
+          <path d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/>
+        </svg>
+      </div>
+      <h3>Dataset — HAM10000</h3>
+      <p>Trained on 10,015 dermoscopic images across 7 diagnostic categories. Sourced from the ISIC Archive; images collected from clinical settings in Europe and Australia.</p>
+    </div>
+    <div class="info-card fade-up fade-up-2">
+      <div class="info-card-icon">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color:var(--accent);">
+          <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+        </svg>
+      </div>
+      <h3>Architecture</h3>
+      <p>MobileNetV2 backbone fine-tuned with transfer learning. Exported to TensorFlow Lite for efficient on-device and server-side inference. Input size 224×224 RGB.</p>
+    </div>
+    <div class="info-card fade-up fade-up-3">
+      <div class="info-card-icon">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color:var(--accent);">
+          <path d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+        </svg>
+      </div>
+      <h3>Deployment</h3>
+      <p>Web interface with Flask backend for prediction. Android deployment via TFLite runtime (SkinClassifier.kt). Designed for offline-capable screening in low-resource settings.</p>
+    </div>
+    <div class="info-card fade-up fade-up-1">
+      <div class="info-card-icon">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color:var(--accent);">
+          <path d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+      </div>
+      <h3>Known Limitation</h3>
+      <p>The model is biased toward predicting <code style="font-family:var(--font-mono);font-size:0.78rem;color:var(--accent);">nv</code> (common mole) due to class imbalance in HAM10000. Results should be interpreted with this in mind.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ─── CLASSES ─── -->
+<section id="classes" class="info-section" style="padding-top:0;">
+  <p class="section-title">Diagnostic Classes</p>
+  <p class="section-subtitle">Seven categories of skin lesions the model can classify.</p>
+  <div class="class-table-wrap">
+    <table class="class-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Full Name</th>
+          <th>Risk</th>
+          <th>Description</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>akiec</td><td>Actinic Keratosis</td><td><span class="risk-badge HIGH">HIGH</span></td><td>Scaly patch caused by UV exposure. Pre-cancerous; may progress to squamous cell carcinoma.</td></tr>
+        <tr><td>bcc</td><td>Basal Cell Carcinoma</td><td><span class="risk-badge HIGH">HIGH</span></td><td>Most common skin cancer. Rarely metastasises but can cause local tissue damage if untreated.</td></tr>
+        <tr><td>bkl</td><td>Benign Keratosis</td><td><span class="risk-badge LOW">LOW</span></td><td>Non-cancerous growth that appears waxy or rough. Common in adults over 50.</td></tr>
+        <tr><td>df</td><td>Dermatofibroma</td><td><span class="risk-badge LOW">LOW</span></td><td>Benign fibrous nodule, typically on the legs. Firm to touch and usually harmless.</td></tr>
+        <tr><td>mel</td><td>Melanoma</td><td><span class="risk-badge HIGH">HIGH</span></td><td>Most dangerous skin cancer, originating in melanocytes. Early detection is critical.</td></tr>
+        <tr><td>nv</td><td>Melanocytic Nevus</td><td><span class="risk-badge LOW">LOW</span></td><td>Common benign mole. Vast majority are harmless; monitor with ABCDE criteria.</td></tr>
+        <tr><td>vasc</td><td>Vascular Lesion</td><td><span class="risk-badge MEDIUM">MEDIUM</span></td><td>Blood vessel lesions including hemangiomas and angiokeratomas. Usually benign.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ─── FOOTER ─── -->
+<footer>
+  DermaScreen · Academic Final Project · HAM10000 Dataset ·
+  <a href="https://www.isic-archive.com/" target="_blank">ISIC Archive</a> ·
+  Not for clinical use
+</footer>
+
+</div><!-- .page-wrap -->
+
+<script>
+const uploadZone  = document.getElementById('upload-zone');
+const fileInput   = document.getElementById('file-input');
+const previewImg  = document.getElementById('preview-img');
+const btnAnalyze  = document.getElementById('btn-analyze');
+const btnClear    = document.getElementById('btn-clear');
+const btnText     = document.getElementById('btn-text');
+const spinner     = document.getElementById('spinner');
+const fileStatus  = document.getElementById('file-status');
+const resultsPlaceholder = document.getElementById('results-placeholder');
+const resultsPanel = document.getElementById('results-panel');
+const topRiskBadge = document.getElementById('top-risk-badge');
+
+const RISK_ICONS = { HIGH: '⚠', MEDIUM: '○', LOW: '✓' };
+const RISK_LABELS = {
+  HIGH:   'Dermatologist review recommended promptly.',
+  MEDIUM: 'Consider scheduling a routine skin check.',
+  LOW:    'Likely benign — monitor for changes using the ABCDE rule.'
+};
+const TIER_ICONS = { HIGH: '🔴', MEDIUM: '🟡', LOW: '🟢' };
+
+let selectedFile = null;
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  selectedFile = file;
+  const url = URL.createObjectURL(file);
+  previewImg.src = url;
+  previewImg.style.display = 'block';
+  uploadZone.classList.add('has-image');
+  uploadZone.querySelector('.upload-icon').style.display = 'none';
+  uploadZone.querySelector('.upload-label').style.display = 'none';
+  uploadZone.querySelector('.upload-sub').style.display = 'none';
+  fileStatus.textContent = file.name.length > 20 ? file.name.slice(0, 18) + '…' : file.name;
+  btnAnalyze.disabled = false;
+  btnClear.style.display = 'block';
+  resultsPlaceholder.style.display = 'flex';
+  resultsPanel.style.display = 'none';
+  topRiskBadge.style.display = 'none';
+}
+
+btnClear.addEventListener('click', () => {
+  selectedFile = null;
+  fileInput.value = '';
+  previewImg.style.display = 'none';
+  previewImg.src = '';
+  uploadZone.classList.remove('has-image');
+  uploadZone.querySelector('.upload-icon').style.display = 'flex';
+  uploadZone.querySelector('.upload-label').style.display = 'block';
+  uploadZone.querySelector('.upload-sub').style.display = 'block';
+  fileStatus.textContent = 'No file';
+  fileStatus.className = 'risk-badge LOW';
+  btnAnalyze.disabled = true;
+  btnClear.style.display = 'none';
+  resultsPlaceholder.style.display = 'block';
+  resultsPanel.style.display = 'none';
+  topRiskBadge.style.display = 'none';
+});
+
+btnAnalyze.addEventListener('click', async () => {
+  if (!selectedFile) return;
+
+  btnAnalyze.disabled = true;
+  btnText.style.display = 'none';
+  spinner.style.display = 'block';
+
+  const formData = new FormData();
+  formData.append('image', selectedFile);
+
+  try {
+    const res = await fetch('/predict', { method: 'POST', body: formData });
+    const data = await res.json();
+
+    if (data.error) {
+      showError(data.error);
+      return;
+    }
+
+    renderResults(data);
+  } catch (err) {
+    showError('Network error — is the server running?');
+  } finally {
+    btnAnalyze.disabled = false;
+    btnText.style.display = 'inline';
+    spinner.style.display = 'none';
+  }
+});
+
+function renderResults(data) {
+  const top = data.top;
+  const preds = data.predictions;
+
+  document.getElementById('top-icon').textContent = TIER_ICONS[top.risk] || '🔵';
+  document.getElementById('top-icon').style.background =
+    top.risk === 'HIGH' ? 'var(--high-bg)' :
+    top.risk === 'MEDIUM' ? 'var(--med-bg)' : 'var(--low-bg)';
+
+  document.getElementById('top-name').textContent = top.name;
+  document.getElementById('top-desc').textContent = top.description;
+
+  topRiskBadge.textContent = top.risk;
+  topRiskBadge.className = `risk-badge ${top.risk}`;
+  topRiskBadge.style.display = 'inline-block';
+
+  const barsEl = document.getElementById('prob-bars');
+  barsEl.innerHTML = '';
+  preds.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'prob-row';
+    const colorClass = p.risk === 'HIGH' ? 'HIGH' : p.risk === 'MEDIUM' ? 'MEDIUM' : '';
+    row.innerHTML = `
+      <div class="prob-code" title="${p.name}">${p.code} — ${p.name.split(' ')[0]}</div>
+      <div class="prob-bar-track"><div class="prob-bar-fill ${colorClass}" data-width="${p.probability}"></div></div>
+      <div class="prob-pct">${p.probability.toFixed(1)}%</div>
+    `;
+    barsEl.appendChild(row);
+  });
+
+  setTimeout(() => {
+    document.querySelectorAll('.prob-bar-fill').forEach(el => {
+      el.style.width = el.dataset.width + '%';
+    });
+  }, 50);
+
+  const alertBox  = document.getElementById('alert-box');
+  const alertIcon = document.getElementById('alert-icon');
+  const alertText = document.getElementById('alert-text');
+  alertBox.className = `alert ${top.risk}`;
+  alertIcon.textContent = RISK_ICONS[top.risk];
+  alertText.innerHTML = `<strong>${RISK_LABELS[top.risk]}</strong>${data.risk_message}`;
+
+  resultsPlaceholder.style.display = 'none';
+  resultsPanel.style.display = 'block';
+  document.getElementById('results-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function showError(msg) {
+  resultsPlaceholder.style.display = 'none';
+  resultsPanel.style.display = 'block';
+  document.getElementById('prob-bars').innerHTML = '';
+  document.getElementById('top-name').textContent = 'Error';
+  document.getElementById('top-desc').textContent = msg;
+  document.getElementById('top-icon').textContent = '⚠';
+  document.getElementById('alert-box').className = 'alert HIGH';
+  document.getElementById('alert-icon').textContent = '⚠';
+  document.getElementById('alert-text').innerHTML = `<strong>${msg}</strong>`;
+  topRiskBadge.style.display = 'none';
+}
+</script>
+</body>
+</html>
